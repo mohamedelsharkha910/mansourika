@@ -892,12 +892,16 @@ window.addEventListener("resize", resize);
 
 function drawScene() {
   const sc = scene(), p = state.player;
+  // سمايه/هوا ورا المدينة عشان مفيش فراغ أسود
+  const skyG = ctx.createLinearGradient(0, 0, 0, H);
+  skyG.addColorStop(0, "#0f2b34"); skyG.addColorStop(0.55, "#16414b"); skyG.addColorStop(1, "#1d4a54");
+  ctx.fillStyle = skyG; ctx.fillRect(0, 0, W, H);
   const targetX = isoX(p.x, p.y), targetY = isoY(p.x, p.y);
   cam.x += (targetX - cam.x) * 0.12;
   cam.y += (targetY - cam.y) * 0.12;
 
   // أرضية ممتدة حوالين العالم عشان الشاشة تبقى مليانة من غير فراغ غامق
-  const PAD = 9;
+  const PAD = 16;
   const bx0 = -PAD, by0 = -PAD, bx1 = sc.gx + PAD, by1 = sc.gy + PAD;
   let tallest = 0;
   for (const b of (sc.blocks || [])) tallest = Math.max(tallest, b.h * BH + 40);
@@ -965,14 +969,14 @@ function drawScene() {
   }
   // مباني بعيدة ورا الخريطة (سلويت) عشان الأفق يبان مدينة مش فراغ
   if (sc.id === "street") {
-    ctx.globalAlpha = 0.9;
+    ctx.globalAlpha = 0.82;
     for (let bx = bx0 - 2; bx < bx1; bx += 4.2) {
       const hh = 26 + hash(bx, 11) * 46;
-      drawBuilding(ctx, bx, -7.2, 3.6, 1.8, hh, "#221c19", true);
+      drawBuilding(ctx, bx, -7.2, 3.6, 1.8, hh, "#2e444b", true);
     }
     for (let bx = bx0; bx < bx1; bx += 3.4) {
       const hh = 42 + hash(bx, 3) * 70;
-      drawBuilding(ctx, bx, -3.6, 3.0, 1.8, hh, "#2a2320", true);
+      drawBuilding(ctx, bx, -3.6, 3.0, 1.8, hh, "#39525a", true);
     }
     ctx.globalAlpha = 1;
   }
