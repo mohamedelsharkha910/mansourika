@@ -8,10 +8,11 @@
   html,body{margin:0;height:100%;overflow:hidden;background:#8fc9e6;font-family:Tahoma,Arial,sans-serif}
   #c{display:block;width:100%;height:100%}
   .hud{position:fixed;pointer-events:none;z-index:5}
-  .top{top:0;left:0;right:0;display:flex;justify-content:space-between;padding:8px 10px;gap:8px}
-  .pills{display:flex;gap:6px}
+  .top{top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:8px 10px;gap:8px}
+  .pills{display:flex;gap:6px;flex:0 0 auto}
   .pill{display:flex;align-items:center;gap:5px;background:rgba(8,28,38,.72);color:#fff;
-        border-radius:14px;padding:4px 10px;font-size:12px;font-weight:700}
+        border-radius:14px;padding:3px 9px;font-size:12px;font-weight:700;height:24px;box-sizing:border-box;
+        white-space:nowrap}
   .dot{width:14px;height:14px;border-radius:50%}
   .gold{background:#f5c542}.dia{background:#5fd3f0}
   .btns{display:flex;flex-direction:column;gap:6px;align-items:flex-end;pointer-events:auto}
@@ -24,7 +25,7 @@
   .say button{border:0;border-radius:50%;width:44px;height:44px;background:#12a08c;color:#fff;font-size:18px}
   #tip{position:fixed;left:50%;transform:translateX(-50%);bottom:76px;background:rgba(8,28,38,.86);
        color:#fff;font-size:12px;padding:8px 14px;border-radius:12px;max-width:80%;text-align:center;z-index:6}
-  .zoom{right:10px;top:118px;display:flex;flex-direction:column;gap:6px;pointer-events:auto}
+  .zoom{right:10px;top:104px;display:flex;flex-direction:column;gap:6px;pointer-events:auto}
   .zoom .z{width:34px;height:34px;border-radius:50%;font-size:17px;padding:0;line-height:1}
   #editor{position:fixed;left:0;right:0;bottom:0;background:rgba(10,26,36,.94);color:#fff;
     padding:10px 12px 14px;z-index:8;display:none;border-radius:16px 16px 0 0}
@@ -39,6 +40,7 @@
   #job .jt{font-size:13px;font-weight:700;color:#f5c542}
   #job .js{font-size:12px;opacity:.92;margin:5px 0 9px}
   #job .jrow{display:flex;gap:8px;justify-content:center}
+  #job .jd{font-size:11px;opacity:.8;margin-top:7px}
   #float{position:fixed;left:50%;top:36%;transform:translate(-50%,0) scale(.85);background:rgba(18,160,140,.96);color:#fff;font-weight:800;font-size:19px;padding:8px 18px;border-radius:18px;opacity:0;transition:.25s;z-index:9;pointer-events:none}
   #float.on{opacity:1;transform:translate(-50%,-18px) scale(1)}
   .coin{width:16px;height:16px;border-radius:50%;background:linear-gradient(#ffd75e,#dca41a);color:#6b3f00;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;border:1px solid #b98600}
@@ -74,10 +76,11 @@
   <div class="jt" id="jt">شغل</div>
   <div class="js" id="js">…</div>
   <div class="jrow"><button class="btn main" id="jbtn">خد الأوردر</button><button class="btn" id="jquit">اقفل</button></div>
+  <div class="jd" id="jd"></div>
 </div>
 <div id="float"></div>
 <div id="tip">دوس على الأرض عشان تمشي، ودوس على حد قريب تتكلم معاه</div>
-<div class="say"><button>➤</button><input placeholder="اكتب اللي تقوله هنا.."></div>
+<div class="say"><button id="saySend">➤</button><input id="sayInput" placeholder="اكتب اللي تقوله هنا.."></div>
 
 <script type="importmap">
 {"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js"}}
@@ -468,10 +471,10 @@ canvas.addEventListener('pointerdown', e => {
   if (raycaster.ray.intersectPlane(groundPlane, hit)) {
     if (jobState) {
       const st = jobState.stationW, cu = jobState.custW;
-      const ds = Math.hypot(hit.x - st[0], hit.z - st[1]);
-      const dc = Math.hypot(hit.x - cu[0], hit.z - cu[1]);
-      if (jobState.step === 1 && ds < 3.2) { serveOrder(); return; }
-      if (jobState.step === 0 && dc < 2.8) { takeOrder(); return; }
+      const ds = Math.hypot(player.position.x - st[0], player.position.z - st[1]);
+      const dc = Math.hypot(player.position.x - cu[0], player.position.z - cu[1]);
+      if (jobState.step === 1 && ds < NEAR_STATION) { serveOrder(); return; }
+      if (jobState.step === 0 && dc < NEAR_CUST) { takeOrder(); return; }
     }
     if (place === 'shop') {
       hit.x = Math.max(-13.8, Math.min(13.8, hit.x));
@@ -492,6 +495,13 @@ canvas.addEventListener('pointerdown', e => {
 
 const tip = document.getElementById('tip');
 setTimeout(() => tip.style.display = 'none', 6000);
+function showTip(msg, ms) {
+  tip.textContent = msg;
+  tip.style.display = 'block';
+  tip.style.bottom = jobState ? '196px' : '76px';
+  clearTimeout(tipTimer);
+  tipTimer = setTimeout(() => tip.style.display = 'none', ms || 3500);
+}
 
 function swing(p, t, moving) {
   const u = p.userData;
@@ -517,6 +527,12 @@ function animate(dt, t) {
     const k = 1 + Math.sin(t * 4) * 0.12;
     jobState.ring.scale.setScalar(k);
     jobState.cust.userData.bubble.position.y = 2.7 + Math.sin(t * 3) * 0.09;
+    if (t - (jobState.jdT || 0) > 0.3) {
+      jobState.jdT = t;
+      const tw = jobState.step === 0 ? jobState.custW : jobState.stationW;
+      const d = Math.hypot(player.position.x - tw[0], player.position.z - tw[1]);
+      jdEl.textContent = (jobState.step === 0 ? 'فاضل لك ' : 'فاضل لك ') + arNum(Math.round(d)) + ' متر للهدف';
+    }
   }
   const look = camTarget.clone().add(camLook);
   camera.position.copy(look).addScaledVector(CAM_DIR, CAM_DIST);
@@ -1269,7 +1285,7 @@ function floatText(t) {
 }
 
 const JOB = {
-  barista: {title: 'قهوجي — كافيه منصوريكا', pay: 15, place: 'cafe', step0: 'روح للزبون وخد الأوردر', step1: 'روح للنقطة الدهبية في البار وسلّم',
+  barista: {title: 'قهوجي — كافيه منصوريكا', pay: 15, place: 'cafe', step0: 'روح للزبون وخد الأوردر', step1: 'روح للنقطة الذهبية على البار وسلّم',
             orders: ['شاي', 'قهوة تركي', 'عصير مانجو', 'شاي بالنعناع']},
   seller: {title: 'بائع — ملابس النجوم', pay: 20, place: 'shop', step0: 'الزبون واقف عند الستاند، خد منه الطلب', step1: 'روح للكاشير وسلّم الطلب',
            orders: ['تيشيرت أحمر', 'تيشيرت أزرق', 'جاكيت أسود', 'فستان بنفسجي']},
@@ -1277,14 +1293,18 @@ const JOB = {
            orders: ['شارع البحر', 'الكورنيش', 'باب البحر', 'سوق المدينة']}
 };
 const JOBSPOTS = {
-  barista: {cust: [4, 3], station: [1, 2], color: 0x2f6fd0, label: 'البار'},
-  seller: {cust: [4, -3], station: [-11.5, -9], color: 0x8e44ad, label: 'الكاشير'},
-  driver: {cust: [3.2, 7.6], station: [5.2, 4.6], color: 0x16a085, label: 'التوك توك'}
+  barista: {cust: [3.5, 2.2], station: [-5.2, -5.8], color: 0x2f6fd0, label: 'البار', view: {h: 34, look: [-1.0, 4.0, -4.5]}},
+  seller: {cust: [4, -3], station: [-11.5, -9], color: 0x8e44ad, label: 'الكاشير', view: {h: 32, look: [-1.5, 1.5, 0]}},
+  driver: {cust: [6.0, 8.2], station: [5.2, 4.6], color: 0x16a085, label: 'التوك توك', view: {h: 32, look: [0.8, 2.6, 0]}}
 };
+const NEAR_CUST = 3.0, NEAR_STATION = 3.6;
+const distTo = p => Math.hypot(player.position.x - p[0], player.position.z - p[1]);
+const SAVE_KEY = 'mansourika_save_v1';
 let jobState = null;
 const jobHits = [];
 const jobPanel = document.getElementById('job');
 const jobTitle = document.getElementById('jt'), jobSub = document.getElementById('js'), jobBtn = document.getElementById('jbtn');
+const jdEl = document.getElementById('jd');
 
 function nameCanvas(text, gold) {
   const {cv, g} = makeCanvas(256, 64);
@@ -1333,6 +1353,18 @@ function jobGroupFor(placeName) {
   return {g: world, off: new THREE.Vector3(0, 0, 0)};
 }
 
+function saveGame() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      egp: EGP, gem: GEM,
+      job: jobState ? {key: jobState.key, served: jobState.served} : null
+    }));
+  } catch (e) {}
+}
+function loadSave() {
+  try { return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { return null; }
+}
+
 function quitJob(silent) {
   if (jobState) {
     jobState.cust.parent && jobState.cust.parent.remove(jobState.cust);
@@ -1341,6 +1373,8 @@ function quitJob(silent) {
     jobState = null;
   }
   jobPanel.classList.remove('on');
+  jdEl.textContent = '';
+  saveGame();
   if (!silent) tip.textContent = 'قفلت الشغل. تقدر ترجع للمركز وتختار مهنة تانية.';
   if (!silent) { tip.style.display = 'block'; clearTimeout(tipTimer); tipTimer = setTimeout(() => tip.style.display = 'none', 4000); }
 }
@@ -1366,11 +1400,13 @@ function startJob(key) {
   jobState = {key, def, cust, ring, ringTag, step: 0, order: null, served: 0,
     stationW: [sp.station[0] + off.x, sp.station[1] + off.z],
     custW: [sp.cust[0] + off.x, sp.cust[1] + off.z]};
+  if (sp.view) { VIEW_H = sp.view.h; camLook.set(sp.view.look[0], sp.view.look[1], sp.view.look[2]); fitCamera(); }
   newOrder();
   jobTitle.textContent = def.title;
   jobBtn.textContent = 'خد الأوردر';
   jobPanel.classList.add('on');
   tip.style.display = 'none';
+  saveGame();
 }
 function newOrder() {
   const d = jobState.def;
@@ -1395,11 +1431,23 @@ function serveOrder() {
   if (!jobState || jobState.step !== 1) return;
   EGP += jobState.def.pay; setMoney();
   jobState.served++;
+  saveGame();
   floatText('+' + arNum(jobState.def.pay) + ' ج');
   jobSub.textContent = 'تم! طلبات اليوم: ' + arNum(jobState.served);
   setTimeout(() => { if (jobState) newOrder(); }, 1200);
 }
-jobBtn.onclick = () => { if (!jobState) return; if (jobState.step === 0) takeOrder(); else serveOrder(); };
+jobBtn.onclick = () => {
+  if (!jobState) return;
+  if (jobState.step === 0) {
+    const d = distTo(jobState.custW);
+    if (d < NEAR_CUST) takeOrder();
+    else showTip('قرّب من الزبون الأول — فاضل ' + arNum(Math.round(d)) + ' متر');
+  } else {
+    const d = distTo(jobState.stationW);
+    if (d < NEAR_STATION) serveOrder();
+    else showTip('روح للدايرة الذهبية — فاضل ' + arNum(Math.round(d)) + ' متر');
+  }
+};
 document.getElementById('jquit').onclick = () => quitJob(false);
 
 // توك توك في الشارع
@@ -1448,8 +1496,17 @@ function tryJobClick(ndc) {
     const hits = raycaster.intersectObjects([parts.torso, parts.head, jobState.ring], false);
     if (hits.length) {
       const o = hits[0].object;
-      if (o === jobState.ring) { serveOrder(); return true; }
-      if (jobState.step === 0) { takeOrder(); return true; }
+      if (o === jobState.ring) {
+        if (jobState.step === 1) {
+          if (distTo(jobState.stationW) < NEAR_STATION) serveOrder();
+          else showTip('قرّب من الدايرة الذهبية الأول');
+        }
+        return true;
+      }
+      if (jobState.step === 0) {
+        if (distTo(jobState.custW) < NEAR_CUST) takeOrder();
+        else showTip('قرّب من الزبون الأول');
+      }
       return true;
     }
   }
@@ -1468,6 +1525,28 @@ document.getElementById('load').remove();
 if (location.hash === '#cafe') enterCafe();
 else if (location.hash === '#shop') goShop();
 else if (location.hash === '#hub') goHub();
+
+// استرجاع التقدم المحفوظ (فلوس + مهنة)
+const savedGame = loadSave();
+if (savedGame) {
+  if (typeof savedGame.egp === 'number') EGP = savedGame.egp;
+  if (typeof savedGame.gem === 'number') GEM = savedGame.gem;
+  setMoney();
+  if (savedGame.job && JOB[savedGame.job.key]) {
+    startJob(savedGame.job.key);
+    if (jobState) jobState.served = savedGame.job.served || 0;
+  }
+}
+
+// الشات لسه مش شغال
+const sayInput = document.getElementById('sayInput');
+function sayStub() {
+  sayInput.value = '';
+  showTip('الشات لسه مش شغال — هيتفتح في مرحلة العالم أونلاين');
+}
+document.getElementById('saySend').onclick = sayStub;
+sayInput.addEventListener('keydown', e => { if (e.key === 'Enter') sayStub(); });
+
 requestAnimationFrame(loop);
 </script>
 </body>
