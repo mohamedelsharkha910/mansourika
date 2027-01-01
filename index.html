@@ -935,7 +935,7 @@ function drawScene() {
   grd.addColorStop(0.72, shade2(sc.ground||"#2b3529"));
   grd.addColorStop(1, "#3f4448");
   ctx.fillStyle = grd; ctx.fill();
-  const shade2 = (h, f=0.72) => { const n = parseInt(h.slice(1),16); const r=Math.round(((n>>16)&255)*f), g=Math.round(((n>>8)&255)*f), b=Math.round((n&255)*f); return "rgb("+r+","+g+","+b+")"; };
+  function shade2(h, f){ f = f || 0.72; const n = parseInt(h.slice(1),16); const r=Math.round(((n>>16)&255)*f), g=Math.round(((n>>8)&255)*f), b=Math.round((n&255)*f); return "rgb("+r+","+g+","+b+")"; }
   const hash = (a, b) => {
     const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453;
     return s - Math.floor(s);
