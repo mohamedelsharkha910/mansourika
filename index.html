@@ -932,8 +932,10 @@ function drawScene() {
   const grd = ctx.createRadialGradient(gcx, gcy, 60, gcx, gcy, (sc.gx + sc.gy) * 22);
   grd.addColorStop(0, sc.ground || "#2b3529");
   grd.addColorStop(0.5, sc.ground || "#2b3529");
-  grd.addColorStop(1, "#0b1413");
+  grd.addColorStop(0.72, shade2(sc.ground||"#2b3529"));
+  grd.addColorStop(1, "#3f4448");
   ctx.fillStyle = grd; ctx.fill();
+  const shade2 = (h, f=0.72) => { const n = parseInt(h.slice(1),16); const r=Math.round(((n>>16)&255)*f), g=Math.round(((n>>8)&255)*f), b=Math.round((n&255)*f); return "rgb("+r+","+g+","+b+")"; };
   const hash = (a, b) => {
     const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453;
     return s - Math.floor(s);
@@ -1019,7 +1021,7 @@ function drawScene() {
   // ظل على الأطراف عشان المكان يبان مليان
   const vg = ctx.createRadialGradient(W / 2, H * 0.54, Math.min(W, H) * 0.3, W / 2, H * 0.54, Math.max(W, H) * 0.78);
   vg.addColorStop(0, "rgba(0,0,0,0)");
-  vg.addColorStop(1, "rgba(0,0,0,0.26)");
+  vg.addColorStop(1, "rgba(0,0,0,0.15)");
   ctx.fillStyle = vg;
   ctx.fillRect(0, 0, W, H);
 }
