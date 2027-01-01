@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1f3b4d">
+<title>منصوريكا — عالم المنصورة</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #12222c;
+    font-family: Tahoma, "Segoe UI", "Noto Naskh Arabic", system-ui, sans-serif; }
+  #wrap { position: fixed; inset: 0; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  .hud { position: absolute; inset: 0; pointer-events: none; }
+  .topbar { position: absolute; top: 0; left: 0; right: 0; display: flex; gap: 6px;
+    align-items: center; justify-content: space-between; padding: 8px 10px;
+    background: linear-gradient(#0e1c25dd, #0e1c2500); }
+  .who { display: flex; align-items: center; gap: 7px; color: #fff; font-size: 13px; }
+  .crown { width: 22px; height: 22px; border-radius: 50%; background: #f5c542;
+    display: grid; place-items: center; font-size: 12px; color: #4a3500; }
+  .pills { display: flex; gap: 6px; }
+  .pill { display: flex; align-items: center; gap: 4px; background: #0e1c25cc;
+    border: 1px solid #ffffff22; color: #fff; font-size: 12px; padding: 4px 8px; border-radius: 999px; }
+  .pill b { font-weight: 700; font-size: 12px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .gold { background: #f5c542; }
+  .dia { background: #66d0e8; }
+
+  .scenebar { position: absolute; top: 46px; right: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .btn { pointer-events: auto; border: 0; border-radius: 999px; padding: 8px 12px;
+    font-family: inherit; font-size: 12px; color: #10222c; background: #ffffffdd;
+    box-shadow: 0 2px 8px #0004; }
+  .btn.main { background: #ffb43a; color: #2a1a00; font-weight: 700; }
+  .btn:active { transform: scale(.97); }
+
+  .chatbox { position: absolute; bottom: 0; left: 0; right: 0; padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+    background: linear-gradient(#0e1c2500, #0e1c25dd 40%); pointer-events: auto; }
+  .log { height: 64px; overflow-y: auto; color: #eaf4f8; font-size: 12px; line-height: 18px;
+    padding: 0 4px 6px; display: flex; flex-direction: column; justify-content: flex-end; }
+  .log div { opacity: .92; margin-top: 2px; }
+  .log .me { color: #ffd479; }
+  .log .sys { color: #8fd3e6; }
+  .say { display: flex; gap: 6px; }
+  .say input { flex: 1; min-width: 0; border: 0; border-radius: 999px; padding: 11px 14px;
+    font-family: inherit; font-size: 13px; background: #ffffff; color: #10222c; }
+  .say button { border: 0; border-radius: 50%; width: 42px; height: 42px; background: #ffb43a;
+    font-size: 18px; color: #2a1a00; }
+
+  .toast { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    background: #0e1c25e6; color: #fff; padding: 10px 16px; border-radius: 14px;
+    font-size: 13px; opacity: 0; transition: opacity .25s; }
+  .toast.on { opacity: 1; }
+  .hint { position: absolute; bottom: 92px; left: 0; right: 0; text-align: center;
+    color: #ffffffcc; font-size: 11px; text-shadow: 0 1px 3px #000a; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game"></canvas>
+  <div class="hud">
+    <div class="topbar">
+      <div class="who"><span class="crown">♛</span><span id="pname">الجنرال</span></div>
+      <div class="pills">
+        <span class="pill"><i class="dot gold"></i><b id="gold">١٢٥٠</b></span>
+        <span class="pill"><i class="dot dia"></i><b id="dia">١٢</b></span>
+      </div>
+    </div>
+    <div class="scenebar" id="scenebar"></div>
+    <div class="hint" id="hint">دوس على أي حتة في الشارع وهو يمشي</div>
+    <div class="toast" id="toast"></div>
+    <div class="chatbox">
+      <div class="log" id="log"></div>
+      <div class="say">
+        <input id="msg" maxlength="80" placeholder="اكتب اللي تقوله هنا..." autocomplete="off">
+        <button id="send" aria-label="ابعت">➤</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+"use strict";
+// ===== إعدادات =====
+const TILE_W = 72, TILE_H = 36;
+const WALK_SPEED = 3.1; // بلاطة في الثانية
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d", { alpha: false });
+let W = 0, H = 0, DPR = 1, SCALE = 1;
+
+const ar = n => String(n).replace(/[0-9]/g, d => "٠١٢٣٤٥٦٧٨٩"[+d]);
+const fmt = n => ar(Math.round(n));
+
+// ===== العالم =====
+// x عرض الشارع، y عمقه. الأرضيات: road / walk / water / floor / wall
+function makeStreet() {
+  const gx = 26, gy = 9, tiles = [];
+  for (let y = 0; y < gy; y++) for (let x = 0; x < gx; x++) {
+    let t = "road";
+    if (y <= 1) t = "wall";
+    else if (y === 2) t = "walk";
+    else if (y === 5) t = "walk";
+    else if (y >= 7) t = "wall";
+    else if (y === 6) t = "walk";
+    tiles.push({ x, y, t });
+  }
+  return {
+    id: "street", name: "جديلة", gx, gy, tiles,
+    props: [
+      { kind: "kiosk", x: 3, y: 2.2, label: "كشك" },
+      { kind: "bench", x: 12, y: 5.1 },
+      { kind: "bench", x: 19, y: 5.1 },
+      { kind: "lamp", x: 6, y: 2.1 }, { kind: "lamp", x: 15, y: 2.1 }, { kind: "lamp", x: 23, y: 5.1 },
+      { kind: "sign", x: 9, y: 1.9, label: "كافيه منصوريكا", door: "cafe" },
+      { kind: "sign", x: 17, y: 1.9, label: "بقالة الحاج سيد" },
+      { kind: "sign", x: 22, y: 1.9, label: "مكتبة النور" },
+      { kind: "tree", x: 14, y: 2.1 }, { kind: "tree", x: 21, y: 2.1 },
+    ],
+    blocks: [
+      { x: 0.2, y: 0.2, w: 4, d: 1.8, h: 74 }, { x: 4.4, y: 0.2, w: 3.4, d: 1.8, h: 58 },
+      { x: 8, y: 0.2, w: 4.6, d: 1.8, h: 82 }, { x: 12.8, y: 0.2, w: 3.6, d: 1.8, h: 64 },
+      { x: 16.6, y: 0.2, w: 4.2, d: 1.8, h: 76 }, { x: 21, y: 0.2, w: 4.6, d: 1.8, h: 60 },
+      { x: 0.2, y: 7.1, w: 4.4, d: 1.8, h: 66 }, { x: 4.8, y: 7.1, w: 3.8, d: 1.8, h: 80 },
+      { x: 8.8, y: 7.1, w: 4.4, d: 1.8, h: 58 }, { x: 13.4, y: 7.1, w: 3.8, d: 1.8, h: 72 },
+      { x: 17.4, y: 7.1, w: 4.2, d: 1.8, h: 62 }, { x: 21.8, y: 7.1, w: 3.8, d: 1.8, h: 78 },
+    ],
+    spawn: { x: 12, y: 3.4 },
+    exits: [{ label: "الكورنيش", scene: "corniche", x: 25, y: 4, r: 1.6 }],
+  };
+}
+
+function makeCorniche() {
+  const gx = 26, gy = 9, tiles = [];
+  for (let y = 0; y < gy; y++) for (let x = 0; x < gx; x++) {
+    let t = "water";
+    if (y === 0 || y === 1) t = "water";
+    else if (y === 2) t = "water";
+    else if (y === 3) t = "walk";
+    else if (y === 4) t = "walk";
+    else if (y === 5) t = "walk";
+    else if (y === 6) t = "road";
+    else t = "wall";
+    tiles.push({ x, y, t });
+  }
+  return {
+    id: "corniche", name: "الكورنيش", gx, gy, tiles,
+    props: [
+      { kind: "boat", x: 5, y: 1.4 },
+      { kind: "fishstall", x: 10, y: 3.1, label: "سوق السمك" },
+      { kind: "lamp", x: 8, y: 3.05 }, { kind: "lamp", x: 16, y: 3.05 }, { kind: "lamp", x: 23, y: 3.05 },
+      { kind: "bench", x: 13, y: 3.1 }, { kind: "bench", x: 20, y: 3.1 },
+      { kind: "railing", x: 3, y: 2.95 }, { kind: "railing", x: 6, y: 2.95 },
+      { kind: "railing", x: 9, y: 2.95 }, { kind: "railing", x: 12, y: 2.95 },
+      { kind: "railing", x: 15, y: 2.95 }, { kind: "railing", x: 18, y: 2.95 },
+      { kind: "railing", x: 21, y: 2.95 }, { kind: "railing", x: 24, y: 2.95 },
+      { kind: "sign", x: 18, y: 6.9, label: "مطعم النيل" },
+      { kind: "sign", x: 22, y: 6.9, label: "لوكاندة النيل" },
+    ],
+    blocks: [
+      { x: 0.2, y: 7.2, w: 5, d: 1.7, h: 70 }, { x: 5.4, y: 7.2, w: 4.2, d: 1.7, h: 56 },
+      { x: 9.8, y: 7.2, w: 4.6, d: 1.7, h: 84 }, { x: 14.6, y: 7.2, w: 4, d: 1.7, h: 62 },
+      { x: 18.8, y: 7.2, w: 3.8, d: 1.7, h: 76 }, { x: 22.8, y: 7.2, w: 3.2, d: 1.7, h: 58 },
+    ],
+    spawn: { x: 12, y: 4.2 },
+    exits: [{ label: "جديلة", scene: "street", x: 1, y: 4, r: 1.8 }],
+  };
+}
+
+function makeCafe() {
+  const gx = 13, gy = 10, tiles = [];
+  for (let y = 0; y < gy; y++) for (let x = 0; x < gx; x++) {
+    let t = "floor";
+    if (y === 0) t = "wall";
+    tiles.push({ x, y, t });
+  }
+  return {
+    id: "cafe", name: "كافيه منصوريكا", gx, gy, tiles,
+    props: [
+      { kind: "table", x: 3, y: 3, seats: true }, { kind: "table", x: 7, y: 3, seats: true },
+      { kind: "table", x: 3, y: 6, seats: true }, { kind: "table", x: 7, y: 6, seats: true },
+      { kind: "counter", x: 10, y: 2, label: "البار" },
+      { kind: "plant", x: 1, y: 2 }, { kind: "plant", x: 11, y: 7 },
+      { kind: "tv", x: 6, y: 0.6 },
+    ],
+    blocks: [
+      { x: 0.1, y: 0.1, w: 12.8, d: 1.1, h: 96 },
+      { x: 0.1, y: 1.2, w: 1.1, d: 8.6, h: 96 },
+    ],
+    spawn: { x: 6, y: 8.2 },
+    exits: [{ label: "اخرج للشارع", scene: "street", x: 6, y: 9.2, r: 1.6, auto: true }],
+  };
+}
+
+const SCENES = { street: makeStreet(), corniche: makeCorniche(), cafe: makeCafe() };
+
+// ===== أدوات الرسم =====
+const isoX = (x, y) => (x - y) * (TILE_W / 2);
+const isoY = (x, y) => (x + y) * (TILE_H / 2);
+
+function diamond(g, sx, sy, w, h, fill, stroke) {
+  g.beginPath();
+  g.moveTo(sx, sy);
+  g.lineTo(sx + w / 2, sy + h / 2);
+  g.lineTo(sx, sy + h);
+  g.lineTo(sx - w / 2, sy + h / 2);
+  g.closePath();
+  if (fill) { g.fillStyle = fill; g.fill(); }
+  if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1; g.stroke(); }
+}
+
+function roundRect(g, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  g.beginPath();
+  g.moveTo(x + rr, y);
+  g.arcTo(x + w, y, x + w, y + h, rr);
+  g.arcTo(x + w, y + h, x, y + h, rr);
+  g.arcTo(x, y + h, x, y, rr);
+  g.arcTo(x, y, x + w, y, rr);
+  g.closePath();
+}
+
+const COL = {
+  road: "#4b4d57", roadEdge: "#3d3f48", line: "#d8d2c0",
+  walk: "#e6dcc7", walkEdge: "#d2c6ad", walkRed: "#c96a5a",
+  water: "#2f93b5", waterLight: "#5fc0da",
+  floor: "#c98f5e", floorEdge: "#b57c4d",
+  wall: "#3b2a22", wallTop: "#5a4133",
+  bldg: ["#d9b98a", "#c9a06a", "#e0c8a4", "#bfa07a", "#d6b48c"],
+  win: "#7fb6c9", winDark: "#4d7f93",
+  skin: ["#f0c9a0", "#e0b088", "#c98f63", "#f6d7b6"],
+  hair: ["#2c2320", "#3d2a1e", "#1f1a18", "#5a3b24"],
+  shirt: ["#3f7fbf", "#c95a5a", "#4f9e73", "#8a6bbf", "#d9a13b", "#2f9ea8", "#c96f9e"],
+};
+
+function drawTile(g, t, sx, sy, time) {
+  if (t.t === "road") {
+    diamond(g, sx, sy, TILE_W, TILE_H, COL.road);
+    if (t.x % 4 === 0) {
+      g.strokeStyle = "#e8e2cf88"; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(sx - 8, sy + TILE_H / 2); g.lineTo(sx + 8, sy + TILE_H / 2); g.stroke();
+    }
+  } else if (t.t === "walk") {
+    diamond(g, sx, sy, TILE_W, TILE_H, COL.walk);
+    g.strokeStyle = COL.walkEdge; g.lineWidth = 1; g.stroke();
+    if ((t.x + t.y) % 3 === 0) {
+      diamond(g, sx, sy, TILE_W * 0.9, TILE_H * 0.9, COL.walkRed + "44");
+    }
+  } else if (t.t === "water") {
+    diamond(g, sx, sy, TILE_W, TILE_H, COL.water);
+    const ph = Math.sin(time * 1.6 + (t.x * 0.7 + t.y * 0.9)) * 0.5 + 0.5;
+    g.strokeStyle = "rgba(255,255,255," + (0.12 + ph * 0.22) + ")";
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(sx - 16, sy + TILE_H * 0.55);
+    g.quadraticCurveTo(sx, sy + TILE_H * 0.35 + ph * 3, sx + 16, sy + TILE_H * 0.55);
+    g.stroke();
+  } else if (t.t === "floor") {
+    diamond(g, sx, sy, TILE_W, TILE_H, COL.floor);
+    g.strokeStyle = COL.floorEdge; g.lineWidth = 1; g.stroke();
+    diamond(g, sx, sy + 2, TILE_W * 0.82, TILE_H * 0.82, "#d29a68" + "55");
+  } else {
+    diamond(g, sx, sy, TILE_W, TILE_H, "#3b2f28");
+  }
+}
+
+function drawBuilding(g, x, y, w, d, h, color) {
+  const sx = isoX(x, y), sy = isoY(x, y);
+  const hw = TILE_W / 2, hh = TILE_H / 2;
+  const topY = sy - h;
+  // الوش اليمين
+  g.fillStyle = color;
+  g.beginPath();
+  g.moveTo(sx, sy); g.lineTo(sx + w * hw, sy + w * hh);
+  g.lineTo(sx + w * hw, sy + w * hh - h); g.lineTo(sx, sy - h);
+  g.closePath(); g.fill();
+  g.fillStyle = "rgba(0,0,0,.14)"; g.fill();
+  // الوش الشمال
+  g.fillStyle = color;
+  g.beginPath();
+  g.moveTo(sx, sy); g.lineTo(sx - d * hw, sy + d * hh);
+  g.lineTo(sx - d * hw, sy + d * hh - h); g.lineTo(sx, sy - h);
+  g.closePath(); g.fill();
+  g.fillStyle = "rgba(255,255,255,.12)"; g.fill();
+  // السطح
+  g.fillStyle = "#efe0c4";
+  g.beginPath();
+  g.moveTo(sx, topY); g.lineTo(sx + w * hw, topY + w * hh);
+  g.lineTo(sx + (w - d) * hw, topY + (w + d) * hh); g.lineTo(sx - d * hw, topY + d * hh);
+  g.closePath(); g.fill();
+  // شبابيك
+  for (let i = 0; i < w; i += 2) for (let r = 0; r < 2; r++) {
+    const wx = sx + (i + 0.6) * hw, wy = sy + (i + 0.6) * hh - h + 18 + r * 26;
+    g.fillStyle = r === 0 ? COL.win : COL.winDark;
+    g.fillRect(wx - 7, wy, 14, 12);
+  }
+}
+
+function drawProp(g, p, scene) {
+  const sx = isoX(p.x, p.y), sy = isoY(p.x, p.y);
+  if (p.kind === "kiosk") {
+    roundRect(g, sx - 26, sy - 44, 52, 46, 6); g.fillStyle = "#2f7f8f"; g.fill();
+    g.fillStyle = "#ffe6a8"; g.fillRect(sx - 18, sy - 36, 36, 16);
+    g.fillStyle = "#c9a06a"; g.fillRect(sx - 22, sy - 2, 44, 6);
+  } else if (p.kind === "bench") {
+    g.fillStyle = "#8a5a33"; roundRect(g, sx - 20, sy - 10, 40, 8, 3); g.fill();
+    g.fillStyle = "#6f4526"; g.fillRect(sx - 18, sy - 2, 5, 8); g.fillRect(sx + 13, sy - 2, 5, 8);
+  } else if (p.kind === "lamp") {
+    g.strokeStyle = "#4c4c55"; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx, sy - 56); g.stroke();
+    g.fillStyle = "#ffe9a8"; g.beginPath(); g.arc(sx, sy - 58, 5, 0, 7); g.fill();
+  } else if (p.kind === "tree") {
+    g.fillStyle = "#6b4a2f"; g.fillRect(sx - 3, sy - 18, 6, 18);
+    g.fillStyle = "#4f8f56"; g.beginPath(); g.arc(sx, sy - 30, 17, 0, 7); g.fill();
+    g.fillStyle = "#3f7a48"; g.beginPath(); g.arc(sx - 6, sy - 24, 11, 0, 7); g.fill();
+  } else if (p.kind === "sign") {
+    g.fillStyle = "#24323d"; roundRect(g, sx - 34, sy - 40, 68, 20, 5); g.fill();
+    g.fillStyle = "#ffd98a"; g.font = "bold 11px Tahoma, sans-serif"; g.textAlign = "center";
+    g.fillText(p.label || "", sx, sy - 26);
+    g.textAlign = "start";
+    if (p.door) {
+      g.fillStyle = "#1b262e"; roundRect(g, sx - 12, sy - 18, 24, 20, 3); g.fill();
+    }
+  } else if (p.kind === "boat") {
+    g.fillStyle = "#8d5a34";
+    g.beginPath();
+    g.moveTo(sx - 44, sy - 6); g.lineTo(sx + 44, sy - 6);
+    g.lineTo(sx + 30, sy + 14); g.lineTo(sx - 30, sy + 14);
+    g.closePath(); g.fill();
+    g.fillStyle = "#ffffff"; g.fillRect(sx - 2, sy - 46, 3, 40);
+    g.fillStyle = "#e94f4f";
+    g.beginPath(); g.moveTo(sx + 1, sy - 44); g.lineTo(sx + 30, sy - 30); g.lineTo(sx + 1, sy - 16); g.closePath(); g.fill();
+  } else if (p.kind === "fishstall") {
+    g.fillStyle = "#2f7f8f"; roundRect(g, sx - 30, sy - 26, 60, 26, 5); g.fill();
+    g.fillStyle = "#d8e6ea"; roundRect(g, sx - 26, sy - 22, 52, 12, 3); g.fill();
+    g.fillStyle = "#9fb6bd";
+    for (let i = -18; i <= 18; i += 12) { g.beginPath(); g.ellipse(sx + i, sy - 16, 5, 3, 0, 0, 7); g.fill(); }
+    g.fillStyle = "#ffd98a"; g.font = "bold 10px Tahoma, sans-serif"; g.textAlign = "center";
+    g.fillText(p.label || "", sx, sy - 30); g.textAlign = "start";
+  } else if (p.kind === "railing") {
+    g.strokeStyle = "#dfe6e9"; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(sx - 18, sy - 2); g.lineTo(sx - 18, sy - 16);
+    g.lineTo(sx + 18, sy - 16); g.lineTo(sx + 18, sy - 2); g.stroke();
+  } else if (p.kind === "table") {
+    g.fillStyle = "#8a5a33"; g.beginPath(); g.ellipse(sx, sy - 14, 26, 13, 0, 0, 7); g.fill();
+    g.fillStyle = "#a9713f"; g.beginPath(); g.ellipse(sx, sy - 17, 26, 13, 0, 0, 7); g.fill();
+    g.fillStyle = "#6f4526"; g.fillRect(sx - 3, sy - 14, 6, 14);
+    g.fillStyle = "#c95a5a"; g.beginPath(); g.arc(sx - 10, sy - 24, 4, 0, 7); g.fill();
+    g.fillStyle = "#4f9e73"; g.beginPath(); g.arc(sx + 10, sy - 24, 4, 0, 7); g.fill();
+    g.fillStyle = "#6f4526";
+    g.beginPath(); g.ellipse(sx - 34, sy - 4, 8, 5, 0, 0, 7); g.fill();
+    g.beginPath(); g.ellipse(sx + 34, sy - 4, 8, 5, 0, 0, 7); g.fill();
+  } else if (p.kind === "counter") {
+    g.fillStyle = "#6b4a2f"; roundRect(g, sx - 60, sy - 34, 120, 34, 6); g.fill();
+    g.fillStyle = "#8a5f3b"; roundRect(g, sx - 60, sy - 38, 120, 10, 5); g.fill();
+    g.fillStyle = "#c9c9c9"; g.fillRect(sx - 20, sy - 50, 14, 14); g.fillRect(sx + 6, sy - 50, 14, 14);
+  } else if (p.kind === "plant") {
+    g.fillStyle = "#a9673c"; roundRect(g, sx - 10, sy - 16, 20, 16, 4); g.fill();
+    g.fillStyle = "#4f8f56"; g.beginPath(); g.arc(sx, sy - 26, 14, 0, 7); g.fill();
+  } else if (p.kind === "tv") {
+    g.fillStyle = "#1b262e"; roundRect(g, sx - 34, sy - 52, 68, 40, 5); g.fill();
+    g.fillStyle = "#6fd0e6"; roundRect(g, sx - 29, sy - 47, 58, 30, 3); g.fill();
+  }
+}
+
+// ===== الشخصيات =====
+const NAMES = ["محمود", "سارة", "كريم", "نور", "عم حسن", "هند", "يوسف", "ملك", "شادي", "دينا", "عبده", "سلمى"];
+let uid = 1;
+
+function makeChar(scene, x, y, opts) {
+  return Object.assign({
+    id: uid++, scene, x, y, tx: x, ty: y,
+    speed: 1.5 + Math.random() * 0.7,
+    name: NAMES[Math.floor(Math.random() * NAMES.length)],
+    skin: COL.skin[Math.floor(Math.random() * COL.skin.length)],
+    hair: COL.hair[Math.floor(Math.random() * COL.hair.length)],
+    shirt: COL.shirt[Math.floor(Math.random() * COL.shirt.length)],
+    phase: Math.random() * 6, wait: Math.random() * 3, sit: false, bubble: "", bubbleT: 0,
+  }, opts || {});
+}
+
+function walkable(scene, x, y) {
+  if (x < 0.2 || y < 0.2 || x > scene.gx - 0.2 || y > scene.gy - 0.2) return false;
+  const t = scene.tiles[Math.floor(y) * scene.gx + Math.floor(x)];
+  if (!t) return false;
+  return t.t === "road" || t.t === "walk" || t.t === "floor";
+}
+
+function pickWander(scene, from) {
+  for (let i = 0; i < 24; i++) {
+    const x = from.x + (Math.random() - 0.5) * 7;
+    const y = from.y + (Math.random() - 0.5) * 3.2;
+    if (walkable(scene, x, y)) return { x, y };
+  }
+  return { x: from.x, y: from.y };
+}
+
+function stepTo(c, scene, dt) {
+  const dx = c.tx - c.x, dy = c.ty - c.y;
+  const d = Math.hypot(dx, dy);
+  if (d < 0.06) { c.phase += dt * 1.2; return false; }
+  const v = c.speed * dt;
+  const nx = c.x + (dx / d) * Math.min(v, d);
+  const ny = c.y + (dy / d) * Math.min(v, d);
+  if (walkable(scene, nx, ny)) { c.x = nx; c.y = ny; c.phase += dt * 9; return true; }
+  c.tx = c.x; c.ty = c.y; return false;
+}
+
+function drawChar(g, c, time) {
+  const sx = isoX(c.x, c.y), sy = isoY(c.x, c.y);
+  const bob = Math.sin(c.phase) * 1.6;
+  // ظل
+  g.fillStyle = "rgba(0,0,0,.22)";
+  g.beginPath(); g.ellipse(sx, sy + 2, 13, 6, 0, 0, 7); g.fill();
+  const lift = c.sit ? 6 : 0;
+  // رجلين
+  g.fillStyle = "#33384a";
+  g.fillRect(sx - 6, sy - 12 + lift, 5, 12 - lift);
+  g.fillRect(sx + 1, sy - 12 + lift, 5, 12 - lift);
+  // جسم
+  g.fillStyle = c.shirt;
+  roundRect(g, sx - 8, sy - 28 + lift + bob * 0.3, 16, 18, 5); g.fill();
+  // راس
+  g.fillStyle = c.skin;
+  g.beginPath(); g.arc(sx, sy - 34 + lift + bob * 0.5, 9, 0, 7); g.fill();
+  // شعر
+  g.fillStyle = c.hair;
+  g.beginPath(); g.arc(sx, sy - 37 + lift + bob * 0.5, 9, Math.PI * 1.05, Math.PI * 2.05); g.fill();
+  // عينين
+  g.fillStyle = "#20242e";
+  g.fillRect(sx - 4, sy - 35 + lift + bob * 0.5, 2, 2);
+  g.fillRect(sx + 2, sy - 35 + lift + bob * 0.5, 2, 2);
+  // اسم
+  g.font = "11px Tahoma, sans-serif";
+  g.textAlign = "center";
+  const w = g.measureText(c.name).width + 12;
+  g.fillStyle = "rgba(12,24,32,.72)";
+  roundRect(g, sx - w / 2, sy - 62 + lift, w, 16, 8); g.fill();
+  g.fillStyle = "#eaf4f8";
+  g.fillText(c.name, sx, sy - 50 + lift);
+  g.textAlign = "start";
+  // فقاعة كلام
+  if (c.bubble && c.bubbleT > 0) {
+    const lines = wrapText(g, c.bubble, 150);
+    g.font = "12px Tahoma, sans-serif";
+    const bw = Math.min(180, Math.max(...lines.map(l => g.measureText(l).width)) + 18);
+    const bh = lines.length * 16 + 12;
+    const bx = sx - bw / 2, by = sy - 66 - bh + lift;
+    g.fillStyle = "#ffffffee";
+    roundRect(g, bx, by, bw, bh, 9); g.fill();
+    g.beginPath(); g.moveTo(sx - 5, by + bh); g.lineTo(sx + 5, by + bh); g.lineTo(sx, by + bh + 7); g.closePath(); g.fill();
+    g.fillStyle = "#22303a";
+    g.textAlign = "center";
+    lines.forEach((l, i) => g.fillText(l, sx, by + 18 + i * 16));
+    g.textAlign = "start";
+  }
+}
+
+function wrapText(g, text, maxW) {
+  const words = String(text).split(/\s+/);
+  const lines = [];
+  let line = "";
+  for (const w of words) {
+    const test = line ? line + " " + w : w;
+    if (g.measureText(test).width > maxW && line) { lines.push(line); line = w; }
+    else line = test;
+  }
+  if (line) lines.push(line);
+  return lines.slice(0, 3);
+}
+
+// ===== حالة اللعبة =====
+const state = {
+  scene: "street", gold: 1250, dia: 12, time: 0,
+  player: null, npcs: [], lastFish: -99,
+};
+const scene = () => SCENES[state.scene];
+
+function loadScene(id, at) {
+  state.scene = id;
+  const sc = SCENES[id];
+  const spot = at || sc.spawn;
+  if (!state.player) {
+    state.player = makeChar(id, spot.x, spot.y, { name: "الجنرال", speed: WALK_SPEED });
+  } else {
+    state.player.scene = id; state.player.x = spot.x; state.player.y = spot.y;
+    state.player.tx = spot.x; state.player.ty = spot.y;
+  }
+  const count = id === "cafe" ? 6 : id === "corniche" ? 8 : 10;
+  state.npcs = [];
+  for (let i = 0; i < count; i++) {
+    let px, py, tries = 0;
+    do { px = 1 + Math.random() * (sc.gx - 2); py = 1 + Math.random() * (sc.gy - 2); tries++; }
+    while (!walkable(sc, px, py) && tries < 60);
+    const n = makeChar(id, px, py);
+    if (id === "cafe" && i < 4) {
+      const seats = [{ x: 2.4, y: 3.5 }, { x: 6.4, y: 3.5 }, { x: 2.4, y: 6.5 }, { x: 6.4, y: 6.5 }];
+      n.x = seats[i].x; n.y = seats[i].y; n.tx = n.x; n.ty = n.y;
+      n.sit = true; n.speed = 0;
+    }
+    state.npcs.push(n);
+  }
+  if (id === "cafe") {
+    state.npcs[4].name = "الشيف"; state.npcs[4].shirt = "#f2f2f2";
+    state.npcs[5].name = "القهوجي"; state.npcs[5].shirt = "#8a6bbf";
+  }
+  if (id === "corniche") { state.npcs[0].name = "الصياد عبده"; state.npcs[0].shirt = "#2f7f8f"; }
+  renderSceneBar();
+  sysMsg("انت في " + sc.name + " — " + ar(state.npcs.length) + " ناس معاك");
+}
+
+// ===== الكاميرا والرسم =====
+const cam = { x: 0, y: 0 };
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = canvas.clientWidth; H = canvas.clientHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  SCALE = Math.max(0.55, Math.min(W / 400, H / 760, 1.5));
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+}
+window.addEventListener("resize", resize);
+
+function drawScene() {
+  const sc = scene(), p = state.player;
+  const targetX = isoX(p.x, p.y), targetY = isoY(p.x, p.y);
+  cam.x += (targetX - cam.x) * 0.12;
+  cam.y += (targetY - cam.y) * 0.12;
+
+  let worldLeft = 1e9, worldRight = -1e9, worldTop = 1e9, worldBottom = -1e9;
+  for (const t of sc.tiles) {
+    const sx = isoX(t.x, t.y), sy = isoY(t.x, t.y);
+    worldLeft = Math.min(worldLeft, sx - TILE_W / 2);
+    worldRight = Math.max(worldRight, sx + TILE_W / 2);
+    worldTop = Math.min(worldTop, sy);
+    worldBottom = Math.max(worldBottom, sy + TILE_H);
+  }
+  let tallest = 0;
+  for (const b of (sc.blocks || [])) tallest = Math.max(tallest, b.h + 16);
+  worldTop -= tallest;
+  let ox = W / 2 - cam.x * SCALE;
+  let oy = H * 0.56 - cam.y * SCALE;
+  const minOx = W - 18 - worldRight * SCALE, maxOx = 18 - worldLeft * SCALE;
+  if (minOx <= maxOx) ox = Math.min(maxOx, Math.max(minOx, ox));
+  else ox = W / 2 - ((worldLeft + worldRight) / 2) * SCALE;
+  const minOy = 52 - worldTop * SCALE, maxOy = (H - 26) - worldBottom * SCALE;
+  if (minOy <= maxOy) oy = Math.min(maxOy, Math.max(minOy, oy));
+  else oy = H / 2 - ((worldTop + worldBottom) / 2) * SCALE;
+
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.scale(SCALE, SCALE);
+
+  // أرضية العالم كتلة واحدة تحت البلاط
+  const c0 = [isoX(0, 0), isoY(0, 0)], c1 = [isoX(sc.gx, 0), isoY(sc.gx, 0)];
+  const c2 = [isoX(sc.gx, sc.gy), isoY(sc.gx, sc.gy)], c3 = [isoX(0, sc.gy), isoY(0, sc.gy)];
+  ctx.beginPath();
+  ctx.moveTo(c0[0], c0[1]); ctx.lineTo(c1[0], c1[1]); ctx.lineTo(c2[0], c2[1]); ctx.lineTo(c3[0], c3[1]);
+  ctx.closePath();
+  ctx.fillStyle = "#33422f"; ctx.fill();
+
+  // الأرض
+  for (const t of sc.tiles) {
+    const sx = isoX(t.x, t.y), sy = isoY(t.x, t.y);
+    drawTile(ctx, t, sx, sy, state.time);
+  }
+  // المباني
+  for (const b of (sc.blocks || [])) {
+    const color = COL.bldg[Math.floor((b.x * 3 + b.y * 5)) % COL.bldg.length];
+    drawBuilding(ctx, b.x, b.y, b.w, b.d, b.h, color);
+  }
+  // الحاجات والشخصيات بترتيب العمق
+  const drawables = [];
+  for (const pr of sc.props) drawables.push({ d: pr.x + pr.y, kind: "prop", o: pr });
+  for (const c of state.npcs) drawables.push({ d: c.x + c.y, kind: "char", o: c });
+  drawables.push({ d: p.x + p.y + 0.01, kind: "char", o: p });
+  drawables.sort((a, b) => a.d - b.d);
+  for (const item of drawables) {
+    if (item.kind === "prop") drawProp(ctx, item.o, sc);
+    else drawChar(ctx, item.o, state.time);
+  }
+  // علامة اللاعب
+  const psx = isoX(p.x, p.y), psy = isoY(p.x, p.y);
+  const ring = 0.55 + Math.sin(state.time * 3) * 0.12;
+  ctx.strokeStyle = "rgba(255,196,64," + ring + ")";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.ellipse(psx, psy + 3, 17, 8.5, 0, 0, 7); ctx.stroke();
+  ctx.fillStyle = "#f5c542";
+  ctx.font = "13px Tahoma, sans-serif"; ctx.textAlign = "center";
+  ctx.fillText("♛", psx, psy - 64);
+  ctx.textAlign = "start";
+  // لمعة المكان اللي بتدخل منه
+  for (const ex of sc.exits) {
+    const sx = isoX(ex.x, ex.y), sy = isoY(ex.x, ex.y);
+    const pulse = 0.5 + Math.sin(state.time * 2) * 0.5;
+    ctx.strokeStyle = "rgba(255,200,90," + (0.35 + pulse * 0.4) + ")";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(sx, sy, 26, 13, 0, 0, 7); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ===== الإدخال =====
+function screenToGrid(px, py) {
+  const wx = (px - (W / 2 - cam.x * SCALE)) / SCALE;
+  const wy = (py - (H * 0.56 - cam.y * SCALE)) / SCALE;
+  return { x: wy / TILE_H + wx / TILE_W, y: wy / TILE_H - wx / TILE_W };
+}
+
+canvas.addEventListener("pointerdown", e => {
+  const r = canvas.getBoundingClientRect();
+  const g = screenToGrid(e.clientX - r.left, e.clientY - r.top);
+  const p = state.player, sc = scene();
+  // دوس على حد قريب يقولك حاجة
+  const near = state.npcs.find(n => Math.hypot(n.x - g.x, n.y - g.y) < 1.1);
+  if (near) {
+    p.tx = near.x + 0.9; p.ty = near.y + 0.5;
+    if (walkable(sc, p.tx, p.ty) === false) { p.tx = near.x; p.ty = near.y + 1.2; }
+    npcTalk(near);
+    return;
+  }
+  // دوس على المركب تصطاد
+  const boat = sc.props.find(pr => pr.kind === "boat");
+  if (boat && Math.hypot(boat.x - g.x, boat.y - g.y) < 2.2) { fish(); return; }
+  if (walkable(sc, g.x, g.y)) { p.tx = g.x; p.ty = g.y; }
+  else {
+    // اقرب نقطة مسموحة
+    let best = null, bd = 1e9;
+    for (let i = 0; i < 40; i++) {
+      const a = Math.random() * 6.283, r2 = 0.4 + Math.random() * 2.2;
+      const nx = g.x + Math.cos(a) * r2, ny = g.y + Math.sin(a) * r2;
+      if (!walkable(sc, nx, ny)) continue;
+      const d = Math.hypot(nx - g.x, ny - g.y);
+      if (d < bd) { bd = d; best = { x: nx, y: ny }; }
+    }
+    if (best) { p.tx = best.x; p.ty = best.y; }
+  }
+});
+
+const NPC_LINES = [
+  "ازيك يا جنرال", "الدنيا زحمة النهاردة", "سمعت إن الكافيه فتح", "تعالى نقعد شوية",
+  "السمك النهاردة طازة", "الموبايل شبكته وحشة", "عندك شغل؟", "منصوريكا بقت حلوة",
+];
+
+function npcTalk(n) {
+  n.bubble = NPC_LINES[Math.floor(Math.random() * NPC_LINES.length)];
+  n.bubbleT = 4;
+  logLine(n.name + ": " + n.bubble, "");
+}
+
+function fish() {
+  if (state.time - state.lastFish < 2.5) return;
+  state.lastFish = state.time;
+  const gain = 8 + Math.floor(Math.random() * 9);
+  state.gold += gain;
+  updateHud();
+  const p = state.player;
+  p.bubble = "مسكت سمكة! +" + ar(gain) + " دهب";
+  p.bubbleT = 3.5;
+  logLine("مسكت سمكة واخدت " + ar(gain) + " دهب", "sys");
+}
+
+// ===== الشات =====
+const logEl = document.getElementById("log");
+function logLine(text, cls) {
+  const d = document.createElement("div");
+  d.className = cls || "";
+  d.textContent = text;
+  logEl.appendChild(d);
+  while (logEl.children.length > 40) logEl.removeChild(logEl.firstChild);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+const sysMsg = t => logLine(t, "sys");
+
+const msgEl = document.getElementById("msg");
+function sendMsg() {
+  const v = msgEl.value.trim();
+  if (!v) return;
+  msgEl.value = "";
+  const p = state.player;
+  p.bubble = v; p.bubbleT = 4.5;
+  logLine("انت: " + v, "me");
+  // حد يرد
+  const near = state.npcs.slice().sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+  if (near) setTimeout(() => { if (state.npcs.includes(near)) npcTalk(near); }, 900);
+}
+document.getElementById("send").addEventListener("click", sendMsg);
+msgEl.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); sendMsg(); } });
+
+// ===== الهيدر والأزرار =====
+const goldEl = document.getElementById("gold"), diaEl = document.getElementById("dia");
+function updateHud() { goldEl.textContent = fmt(state.gold); diaEl.textContent = fmt(state.dia); }
+
+const barEl = document.getElementById("scenebar");
+function renderSceneBar() {
+  const sc = scene(), p = state.player;
+  const parts = [];
+  if (sc.id === "street") parts.push({ label: "الكورنيش", act: () => loadScene("corniche") });
+  if (sc.id === "corniche") parts.push({ label: "جديلة", act: () => loadScene("street") });
+  if (sc.id === "cafe") parts.push({ label: "اخرج للشارع", act: () => loadScene("street") });
+  if (sc.id === "street") parts.push({ label: "ادخل الكافيه", main: true, act: () => loadScene("cafe") });
+  if (sc.id === "corniche") parts.push({ label: "اصطاد سمكة", main: true, act: fish });
+  barEl.innerHTML = "";
+  for (const b of parts) {
+    const el = document.createElement("button");
+    el.className = "btn" + (b.main ? " main" : "");
+    el.textContent = b.label;
+    el.addEventListener("click", b.act);
+    barEl.appendChild(el);
+  }
+}
+
+const toastEl = document.getElementById("toast");
+let toastT = 0;
+function toast(text) { toastEl.textContent = text; toastEl.classList.add("on"); toastT = 2.2; }
+
+// ===== الحلقة =====
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  state.time += dt;
+  const sc = scene(), p = state.player;
+
+  stepTo(p, sc, dt);
+  if (p.bubbleT > 0) p.bubbleT -= dt;
+
+  for (const n of state.npcs) {
+    if (n.sit) { n.phase += dt; }
+    else {
+      n.wait -= dt;
+      if (n.wait <= 0) {
+        const w = pickWander(sc, n);
+        n.tx = w.x; n.ty = w.y;
+        n.wait = 1.6 + Math.random() * 4;
+      }
+      stepTo(n, sc, dt);
+    }
+    if (n.bubbleT > 0) n.bubbleT -= dt;
+    if (Math.random() < 0.0006) { n.bubble = NPC_LINES[Math.floor(Math.random() * NPC_LINES.length)]; n.bubbleT = 3.5; }
+  }
+
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, "#2b4b5e"); sky.addColorStop(0.55, "#1a3342"); sky.addColorStop(1, "#0e1d26");
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  drawScene();
+
+  if (toastT > 0) { toastT -= dt; if (toastT <= 0) toastEl.classList.remove("on"); }
+  requestAnimationFrame(frame);
+}
+
+// ===== بداية =====
+resize();
+const hashScene = (location.hash || "").replace("#", "");
+loadScene(SCENES[hashScene] ? hashScene : "street");
+updateHud();
+sysMsg("أهلاً يا جنرال. دوس على الأرض عشان تمشي، ودوس على أي حد عشان تكلمه.");
+setTimeout(() => { const h = document.getElementById("hint"); if (h) h.style.opacity = "0"; }, 6000);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
