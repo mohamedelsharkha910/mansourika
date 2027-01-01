@@ -24,6 +24,8 @@
   .say button{border:0;border-radius:50%;width:44px;height:44px;background:#ffb43a;font-size:18px}
   #tip{position:fixed;left:50%;transform:translateX(-50%);bottom:76px;background:rgba(8,28,38,.86);
        color:#fff;font-size:12px;padding:8px 14px;border-radius:12px;max-width:80%;text-align:center;z-index:6}
+  .zoom{right:10px;top:118px;display:flex;flex-direction:column;gap:6px;pointer-events:auto}
+  .zoom .z{width:34px;height:34px;border-radius:50%;font-size:17px;padding:0;line-height:1}
   #load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#8fc9e6;
         color:#123;font-size:15px;font-weight:700;z-index:20}
 </style>
@@ -31,6 +33,10 @@
 <body>
 <canvas id="c"></canvas>
 <div id="load">بتحميل منصوريكا…</div>
+<div class="hud zoom">
+  <button class="btn z" id="zin">+</button>
+  <button class="btn z" id="zout">−</button>
+</div>
 <div class="hud top">
   <div class="pills"><div class="pill"><span class="dot dia"></span>١٢</div><div class="pill"><span class="dot gold"></span>١٢٠٠</div></div>
   <div class="btns">
@@ -56,15 +62,15 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9ed2ea);
-scene.fog = new THREE.Fog(0xb6dcee, 60, 150);
+scene.fog = new THREE.Fog(0xcfe6f2, 140, 330);
 
 // ===== كاميرا أيزومترك ~٤٥ درجة زي سناليكا =====
 const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 400);
 const CAM_DIR = new THREE.Vector3(1, 1.02, 1).normalize();
 const CAM_DIST = 110;
 const camTarget = new THREE.Vector3(0, 0, 0);
-const camLook = new THREE.Vector3(0, 1.5, 0);
-const VIEW_H = 30;                        // قد إيه من العالم بيبان عمودي
+const camLook = new THREE.Vector3(-4.5, 2.6, 0);
+let VIEW_H = 30;                        // قد إيه من العالم بيبان عمودي
 
 function fitCamera() {
   const w = innerWidth, h = innerHeight;
@@ -75,6 +81,8 @@ function fitCamera() {
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', fitCamera);
+document.getElementById('zin').onclick = () => { VIEW_H = Math.max(16, VIEW_H - 4); fitCamera(); };
+document.getElementById('zout').onclick = () => { VIEW_H = Math.min(48, VIEW_H + 4); fitCamera(); };
 
 // ===== إضاءة نهار =====
 scene.add(new THREE.HemisphereLight(0xcfeaff, 0xa89a78, 1.0));
@@ -87,7 +95,7 @@ sun.shadow.camera.top = 40; sun.shadow.camera.bottom = -40;
 sun.shadow.camera.near = 1; sun.shadow.camera.far = 160;
 sun.shadow.bias = -0.0012;
 scene.add(sun);
-scene.add(new THREE.AmbientLight(0xffffff, 0.42));
+scene.add(new THREE.AmbientLight(0xffffff, 0.3));
 
 // ===== أدوات تكستشر =====
 function makeCanvas(w, h) {
@@ -153,7 +161,7 @@ function facadeTexture(base, opts = {}) {
 
 function roadTexture() {
   const W = 256, H = 256, {cv, g} = makeCanvas(W, H);
-  g.fillStyle = '#4d525c'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#3f444d'; g.fillRect(0, 0, W, H);
   for (let i = 0; i < 3000; i++) {
     const x = Math.random() * W, y = Math.random() * H, a = 0.05 + Math.random() * 0.12;
     g.fillStyle = Math.random() > 0.5 ? `rgba(255,255,255,${a})` : `rgba(0,0,0,${a})`;
@@ -189,22 +197,22 @@ const sea = new THREE.Mesh(new THREE.PlaneGeometry(70, 200), new THREE.MeshLambe
 sea.rotation.x = -Math.PI / 2; sea.position.set(42, -0.02, 0); world.add(sea);
 
 // الشارع
-const road = new THREE.Mesh(new THREE.PlaneGeometry(18, 110), new THREE.MeshLambertMaterial({map: roadTexture()}));
+const road = new THREE.Mesh(new THREE.PlaneGeometry(14, 110), new THREE.MeshLambertMaterial({map: roadTexture()}));
 road.rotation.x = -Math.PI / 2; road.receiveShadow = true; world.add(road);
 
 // رصيف بعيد (قبل المباني) ورصيف قريب (الكورنيش)
-const walkFar = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.34, 110), new THREE.MeshLambertMaterial({map: walkTexture()}));
-walkFar.position.set(-11.1, 0.17, 0); walkFar.receiveShadow = true; walkFar.castShadow = true; world.add(walkFar);
-const walkNear = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.34, 110), new THREE.MeshLambertMaterial({map: walkTexture()}));
-walkNear.position.set(12.0, 0.17, 0); walkNear.receiveShadow = true; walkNear.castShadow = true; world.add(walkNear);
+const walkFar = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.34, 110), new THREE.MeshLambertMaterial({map: walkTexture()}));
+walkFar.position.set(-9.4, 0.17, 0); walkFar.receiveShadow = true; walkFar.castShadow = true; world.add(walkFar);
+const walkNear = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.34, 110), new THREE.MeshLambertMaterial({map: walkTexture()}));
+walkNear.position.set(10.6, 0.17, 0); walkNear.receiveShadow = true; walkNear.castShadow = true; world.add(walkNear);
 
 // حبل/سور الكورنيش
 for (let z = -52; z <= 52; z += 3) {
   const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.9, 6), mat(0xe8e4d8));
-  post.position.set(14.7, 0.75, z); post.castShadow = true; world.add(post);
+  post.position.set(13.1, 0.75, z); post.castShadow = true; world.add(post);
 }
 const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 106), mat(0xe8e4d8));
-rail.position.set(14.7, 1.15, 0); world.add(rail);
+rail.position.set(13.1, 1.15, 0); world.add(rail);
 
 // ===== مباني الناحية البعيدة بس (عشان تبان زي سناليكا) =====
 const SIGN_NAMES = ['بقالة الحاج سيد', 'كافيه منصوريكا', 'مكتبة النور', 'حلاق الأسطى رجب', 'صيدلية الشفاء',
@@ -219,7 +227,7 @@ function building(x, z, w, d, h, colorIdx, name, detailed) {
   const front = new THREE.MeshLambertMaterial({map: facadeTexture(base, {sign: name, awning: detailed, floors})});
   const side = new THREE.MeshLambertMaterial({map: facadeTexture(base, {floors})});
   const roof = mat(new THREE.Color(base).multiplyScalar(0.74));
-  const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [side, side, roof, side, front, side]);
+  const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [front, side, roof, side, side, side]);
   box.position.y = h / 2; box.castShadow = true; box.receiveShadow = true;
   g.add(box);
   if (detailed) {
@@ -235,9 +243,9 @@ function building(x, z, w, d, h, colorIdx, name, detailed) {
 
 let zi = 0;
 for (let z = -44; z <= 44; z += 9) {
-  world.add(building(-16.5, z, 7, 8, 6.5 + Math.random() * 4, zi, SIGN_NAMES[zi % SIGN_NAMES.length], true));
+  world.add(building(-14.6, z, 7, 8, 6.5 + Math.random() * 4, zi, SIGN_NAMES[zi % SIGN_NAMES.length], true));
   // صف تاني ورا للأفق
-  world.add(building(-28, z + 4, 8, 8, 9 + Math.random() * 6, zi + 5, null, false));
+  world.add(building(-25, z + 4, 8, 8, 9 + Math.random() * 6, zi + 5, null, false));
   zi++;
 }
 
@@ -257,7 +265,7 @@ function palm(x, z, s = 1) {
   g.position.set(x, 0.34, z);
   return g;
 }
-for (let z = -48; z <= 48; z += 11) { world.add(palm(10.5, z, 1)); world.add(palm(-11.5, z + 5, 0.9)); }
+for (let z = -48; z <= 48; z += 11) { world.add(palm(9.2, z, 1)); world.add(palm(-9.9, z + 5, 0.9)); }
 
 // عمود نور
 function lamp(x, z) {
@@ -270,7 +278,7 @@ function lamp(x, z) {
   g.position.set(x, 0.34, z);
   return g;
 }
-for (let z = -42; z <= 42; z += 14) { world.add(lamp(9.6, z)); world.add(lamp(-9.6, z + 7)); }
+for (let z = -42; z <= 42; z += 14) { world.add(lamp(8.4, z)); world.add(lamp(-8.4, z + 7)); }
 
 // عربيات
 function car(color) {
@@ -296,7 +304,77 @@ for (let i = 0; i < 6; i++) {
 // عربيات واقفة على الرصيف
 for (let i = 0; i < 3; i++) {
   const c = car(CAR_COLORS[(i + 2) % CAR_COLORS.length]);
-  c.position.set(-7.6, 0, -18 + i * 22); c.rotation.y = Math.PI / 2; world.add(c);
+  c.position.set(-6.4, 0, -18 + i * 22); c.rotation.y = Math.PI / 2; world.add(c);
+}
+
+// لافتة اسم
+function nameSprite(text, gold) {
+  const {cv, g} = makeCanvas(256, 64);
+  g.fillStyle = 'rgba(10,26,36,.82)';
+  const r = 26;
+  g.beginPath();
+  g.moveTo(r, 4); g.lineTo(256 - r, 4); g.quadraticCurveTo(252, 4, 252, 32);
+  g.quadraticCurveTo(252, 60, 256 - r, 60); g.lineTo(r, 60);
+  g.quadraticCurveTo(4, 60, 4, 32); g.quadraticCurveTo(4, 4, r, 4); g.fill();
+  g.strokeStyle = gold ? '#f5c542' : 'rgba(255,255,255,.45)'; g.lineWidth = 3; g.stroke();
+  g.fillStyle = gold ? '#ffe9a8' : '#ffffff';
+  g.font = 'bold 30px Tahoma, Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.direction = 'rtl';
+  g.fillText(text, 128, 33, 224);
+  const t = tex(cv);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map: t, transparent: true, depthTest: false}));
+  sp.scale.set(2.6, 0.65, 1);
+  return sp;
+}
+
+// بنشات وأكشاك
+function bench(x, z) {
+  const g = new THREE.Group();
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 0.5), mat(0x8a5a34));
+  seat.position.y = 0.55; seat.castShadow = true; g.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.5, 0.1), mat(0x8a5a34));
+  back.position.set(0, 0.85, -0.22); back.castShadow = true; g.add(back);
+  for (const dx of [-0.65, 0.65]) {
+    const lg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.55, 0.45), mat(0x39424a));
+    lg.position.set(dx, 0.27, 0); g.add(lg);
+  }
+  g.position.set(x, 0.34, z);
+  return g;
+}
+function kiosk(x, z) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.9, 1.2), mat(0x2f7f8f));
+  body.position.y = 0.95; body.castShadow = true; g.add(body);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.16, 1.6), mat(0xe8564a));
+  top.position.y = 2.0; top.castShadow = true; g.add(top);
+  g.position.set(x, 0.34, z);
+  return g;
+}
+for (let z = -40; z <= 40; z += 13) world.add(bench(8.6, z));
+for (let z = -34; z <= 34; z += 26) world.add(kiosk(11.6, z));
+
+// تنويع الشكل: حجاب، جلابية، عيل صغير، راجل كبير
+const HIJAB = [0x8e44ad, 0x2c3e50, 0x16a085, 0xb03a2e, 0x7d3c98, 0x1f618d];
+const GALAB = [0xf2f2f2, 0xd5d8dc, 0xaab7b8, 0xe8dcc0];
+function restyle(p, i) {
+  const kind = i % 7;
+  if (kind === 0 || kind === 3) {           // حجاب
+    const c = HIJAB[i % HIJAB.length];
+    const h = new THREE.Mesh(new THREE.SphereGeometry(0.31, 12, 10), mat(c));
+    h.position.y = 1.76; h.scale.set(1.05, 1.0, 1.05); p.add(h);
+    const sh = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.5, 8), mat(c));
+    sh.position.y = 1.45; p.add(sh);
+  } else if (kind === 1) {                   // جلابية
+    const gb = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.42, 1.35, 8), mat(GALAB[i % GALAB.length]));
+    gb.position.y = 0.78; gb.castShadow = true; p.add(gb);
+    p.children[0].visible = false;
+    p.children[2].visible = false;
+  } else if (kind === 5) {                   // عيل صغير
+    p.scale.setScalar(0.72);
+  } else if (kind === 6) {                   // راجل كبير
+    p.scale.setScalar(0.94);
+  }
+  return p;
 }
 
 // ===== الشخصيات =====
@@ -331,14 +409,17 @@ const NAMES = ['الحجار', 'عمو حسن', 'دينا', 'سارة', 'محم�
 const player = makePerson(0x2f6fd0, SKIN[0], HAIR[0]);
 player.position.set(0, 0, 8);
 world.add(player);
+const pTag = nameSprite('♛ محمد', true); pTag.position.y = 2.5; player.add(pTag);
 
 const npcs = [];
-for (let i = 0; i < 11; i++) {
+for (let i = 0; i < 20; i++) {
   const p = makePerson(SHIRT[i % SHIRT.length], SKIN[i % SKIN.length], HAIR[i % HAIR.length]);
-  p.position.set((Math.random() - 0.5) * 16, 0, -34 + i * 7);
+  p.position.set((i % 3 === 0) ? (7.5 + Math.random() * 4) : (Math.random() - 0.5) * 14, 0, -34 + i * 5);
   p.userData.name = NAMES[i % NAMES.length];
   p.userData.tx = p.position.x; p.userData.tz = p.position.z;
   p.userData.wait = Math.random() * 3;
+  restyle(p, i);
+  const ns = nameSprite(p.userData.name, false); ns.position.y = 2.35; p.add(ns);
   world.add(p); npcs.push(p);
 }
 
@@ -352,7 +433,7 @@ canvas.addEventListener('pointerdown', e => {
   raycaster.setFromCamera(ndc, camera);
   const hit = new THREE.Vector3();
   if (raycaster.ray.intersectPlane(groundPlane, hit)) {
-    hit.x = Math.max(-9, Math.min(13, hit.x));
+    hit.x = Math.max(-7.4, Math.min(11.4, hit.x));
     hit.z = Math.max(-46, Math.min(46, hit.z));
     target.copy(hit);
   }
@@ -390,7 +471,7 @@ function animate(dt, t) {
     const ddx = u.tx - p.position.x, ddz = u.tz - p.position.z;
     const dd = Math.hypot(ddx, ddz);
     if (dd < 0.1) {
-      u.tx = (Math.random() - 0.5) * 16;
+      u.tx = (Math.random() < 0.4) ? (7.5 + Math.random() * 4) : (Math.random() - 0.5) * 14;
       u.tz = p.position.z + (Math.random() - 0.5) * 12;
       u.wait = 1 + Math.random() * 3;
     } else {
